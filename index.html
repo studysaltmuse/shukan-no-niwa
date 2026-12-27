@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2f6b3a">
+<meta name="color-scheme" content="light">
+<title>習慣の庭 — 水やりで育てる習慣帖</title>
+<meta name="description" content="習慣を植物として植え、毎日水やり（チェック）すると芽・葉・つぼみ・花・実へ育つ習慣トラッカー。連続記録・28日ヒートマップ・称号つき。">
+<style>
+:root{
+  --paper:#f7f2e4; --surface:#fffdf4; --ink:#22301f; --muted:#5c6a55;
+  --primary:#2f6b3a; --primary-ink:#ffffff; --soil:#6b4a2f; --soil-deep:#4e3420;
+  --accent:#c7512f; --sky:#dcebd2; --line:#d8cfb4; --focus:#1a5fb4;
+  --r-s:8px; --r-m:12px; --r-l:16px;
+  --shadow:0 1px 2px rgba(60,50,20,.14),0 8px 24px rgba(60,50,20,.10);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);
+  font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;
+  font-size:16px;line-height:1.65}
+h1,h2{font-family:"Hiragino Mincho ProN","Noto Serif JP",serif;line-height:1.3;margin:0}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer;min-height:44px}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:4px}
+.wrap{max-width:1040px;margin:0 auto;padding:20px 16px 56px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between;margin:8px 0 16px}
+h1{font-size:clamp(28px,5vw,40px);letter-spacing:.04em}
+.lede{color:var(--muted);margin:4px 0 0;max-width:36em}
+.title-badge{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-m);
+  padding:10px 16px;box-shadow:var(--shadow);text-align:right}
+.title-badge .rank{font-family:"Hiragino Mincho ProN","Noto Serif JP",serif;font-size:20px;color:var(--primary);font-weight:700}
+.title-badge .sub{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+
+/* 庭（大胆さの1か所） */
+.garden{border:1px solid var(--line);border-radius:var(--r-l);overflow:hidden;box-shadow:var(--shadow);background:var(--sky)}
+.garden-sky{position:relative;padding:18px 14px 0;min-height:210px}
+.sun{position:absolute;top:16px;right:22px;width:44px;height:44px;border-radius:50%;
+  background:#f2c94c;border:2px solid #d9a92b}
+.plants{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:flex-end;justify-content:center;position:relative}
+.plant{text-align:center;width:104px}
+.plant svg{display:block;margin:0 auto}
+.plant .pname{font-size:13px;font-weight:700;background:rgba(255,253,244,.85);
+  border:1px solid var(--line);border-radius:999px;padding:1px 8px;display:inline-block;
+  max-width:104px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plant .pstage{font-size:12px;color:var(--muted)}
+.soil{height:34px;background:repeating-linear-gradient(90deg,var(--soil) 0 26px,var(--soil-deep) 26px 28px);
+  border-top:4px solid var(--soil-deep)}
+.garden-empty{text-align:center;color:var(--muted);padding:34px 12px 8px}
+.stats{display:flex;flex-wrap:wrap;gap:8px 22px;margin:14px 2px 0;color:var(--muted);font-size:14px}
+.stats b{color:var(--ink);font-variant-numeric:tabular-nums}
+
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);
+  box-shadow:var(--shadow);padding:18px;margin-top:18px}
+.panel h2{font-size:20px;margin-bottom:10px}
+form.add{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label{font-size:13px;color:var(--muted);font-weight:700}
+input[type=text]{min-height:44px;padding:8px 12px;border:1px solid var(--line);
+  border-radius:var(--r-s);background:#fff;color:var(--ink);font-size:16px;min-width:min(280px,78vw)}
+.seeds{display:flex;gap:6px}
+.seed{width:44px;height:44px;border-radius:50%;border:2px solid var(--line);padding:0}
+.seed[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--ink)}
+.btn{border:1px solid var(--line);background:var(--surface);color:var(--ink);
+  border-radius:var(--r-s);padding:8px 16px;font-weight:700;
+  transition:transform .15s ease,background .15s ease}
+.btn:hover{background:#f1ead2}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:var(--primary-ink)}
+.btn.primary:hover{background:#26572f}
+.btn.danger{color:var(--accent)}
+.btn.small{min-height:44px;padding:6px 12px;font-size:14px}
+
+.habit{border-top:1px solid var(--line);padding:16px 0}
+.habit:first-of-type{border-top:none}
+.habit-head{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between}
+.habit-name{font-weight:700;font-size:18px;display:flex;gap:8px;align-items:center}
+.dot{width:14px;height:14px;border-radius:50%;border:1px solid rgba(0,0,0,.25);flex:none}
+.habit-meta{color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
+.water[aria-pressed=true]{background:var(--primary);color:var(--primary-ink);border-color:var(--primary)}
+.heat{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px;align-items:center}
+.heat .cap{font-size:12px;color:var(--muted);margin-right:4px}
+.cell{width:26px;height:26px;min-height:26px;border-radius:6px;border:1px solid var(--line);
+  background:#efe8d2;padding:0;font-size:10px;color:var(--muted)}
+button.cell{width:34px;height:34px;min-height:34px}
+.cell.on{background:var(--primary);border-color:var(--primary);color:#fff}
+.cell.today{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--accent)}
+.progress{height:10px;background:#efe8d2;border:1px solid var(--line);border-radius:999px;overflow:hidden;margin-top:10px}
+.progress i{display:block;height:100%;background:var(--primary);transition:width .3s ease}
+.next{font-size:13px;color:var(--muted);margin-top:4px}
+.row-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+textarea{width:100%;min-height:88px;border:1px solid var(--line);border-radius:var(--r-s);
+  padding:10px;font-size:14px;background:#fff;color:var(--ink)}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.empty{color:var(--muted)}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(16px);
+  background:var(--ink);color:#fff;padding:10px 18px;border-radius:999px;opacity:0;
+  pointer-events:none;transition:opacity .2s ease,transform .2s ease;max-width:92vw;text-align:center;z-index:9}
+.toast.show{opacity:1;transform:translateX(-50%)}
+footer{color:var(--muted);font-size:13px;margin-top:22px;text-align:center}
+@media (max-width:640px){
+  .plant{width:84px}.plant .pname{max-width:84px}
+  .title-badge{text-align:left}
+  .habit-head{align-items:flex-start}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *{transition:none!important}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>習慣の庭</h1>
+      <p class="lede">習慣を種として植え、できた日に水やり（チェック）すると、芽・葉・つぼみ・花・実へ育ちます。記録はこの端末に保存されます。</p>
+    </div>
+    <div class="title-badge" aria-live="polite">
+      <div class="rank" id="rank">種まきの人</div>
+      <div class="sub" id="rankSub">水やり 0回</div>
+    </div>
+  </header>
+
+  <section class="garden" aria-label="習慣の庭">
+    <div class="garden-sky">
+      <div class="sun" aria-hidden="true"></div>
+      <div class="plants" id="plants"></div>
+      <p class="garden-empty" id="gardenEmpty">まだ何も植わっていません。下から最初の種をまきましょう。</p>
+    </div>
+    <div class="soil" aria-hidden="true"></div>
+  </section>
+  <p class="stats" id="stats"></p>
+
+  <section class="panel" aria-labelledby="addTitle">
+    <h2 id="addTitle">種をまく</h2>
+    <form class="add" id="addForm">
+      <div class="field">
+        <label for="habitName">習慣の名前</label>
+        <input type="text" id="habitName" maxlength="24" placeholder="例: 朝の散歩、英単語10個" autocomplete="off">
+      </div>
+      <div class="field">
+        <span id="seedLabel" style="font-size:13px;color:var(--muted);font-weight:700">花の色</span>
+        <div class="seeds" id="seeds" role="group" aria-labelledby="seedLabel"></div>
+      </div>
+      <button class="btn primary" type="submit">植える</button>
+      <button class="btn" type="button" id="sampleBtn">見本を植える</button>
+    </form>
+  </section>
+
+  <section class="panel" aria-labelledby="listTitle">
+    <h2 id="listTitle">今日の水やり</h2>
+    <div id="list"><p class="empty">習慣がまだありません。</p></div>
+  </section>
+
+  <section class="panel" aria-labelledby="dataTitle">
+    <h2 id="dataTitle">記録の持ち出し</h2>
+    <label for="dataBox" style="font-size:13px;color:var(--muted);font-weight:700">書き出し／読み込み（JSON）</label>
+    <textarea id="dataBox" placeholder="「書き出す」を押すとここに記録が出ます。貼り付けて「読み込む」で復元できます。"></textarea>
+    <div class="tools">
+      <button class="btn small" id="exportBtn" type="button">書き出す</button>
+      <button class="btn small" id="importBtn" type="button">読み込む</button>
+      <button class="btn small" id="copyBtn" type="button">今日の庭をコピー</button>
+    </div>
+  </section>
+
+  <footer>習慣の庭 — Museの工房 · 水やりは今日と過去7日まで直せます</footer>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+/* ===== 純粋ロジック（テスト対象） ===== */
+const COLORS=["#c7512f","#d98a1f","#b5497d","#5b6abf","#2f8f83","#7a4fa3"];
+const STAGES=[{min:0,name:"種"},{min:1,name:"芽"},{min:3,name:"葉"},{min:7,name:"つぼみ"},{min:14,name:"花"},{min:30,name:"実"}];
+const RANKS=[{min:0,name:"種まきの人"},{min:7,name:"芽の見守り"},{min:21,name:"庭の世話人"},{min:50,name:"花咲かせ"},{min:100,name:"実りの庭師"},{min:200,name:"庭の主"}];
+function stageOf(total){let s=STAGES[0];for(const st of STAGES)if(total>=st.min)s=st;return s;}
+function nextStage(total){for(const st of STAGES)if(total<st.min)return st;return null;}
+function rankOf(total){let r=RANKS[0];for(const x of RANKS)if(total>=x.min)r=x;return r;}
+function dayKey(d){const p=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate());}
+function addDays(key,n){const[a,b,c]=key.split("-").map(Number);const d=new Date(a,b-1,c+n);return dayKey(d);}
+function streakOf(days,today){
+  const set=new Set(days);let cur=today;
+  if(!set.has(cur))cur=addDays(cur,-1);
+  let n=0;while(set.has(cur)){n++;cur=addDays(cur,-1);}
+  return n;
+}
+function sanitize(raw){
+  if(!raw||typeof raw!=="object"||!Array.isArray(raw.habits))return{habits:[]};
+  const seen=new Set(),habits=[];
+  for(const h of raw.habits){
+    if(!h||typeof h!=="object")continue;
+    const name=typeof h.name==="string"?h.name.trim().slice(0,24):"";
+    if(!name)continue;
+    const id=typeof h.id==="string"&&h.id?h.id:"h"+habits.length+"-"+name;
+    if(seen.has(id))continue;seen.add(id);
+    const color=COLORS.includes(h.color)?h.color:COLORS[0];
+    const days=Array.isArray(h.days)?[...new Set(h.days.filter(d=>typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)))].sort():[];
+    habits.push({id,name,color,days});
+    if(habits.length>=24)break;
+  }
+  return{habits};
+}
+/* ===== ここまで純粋ロジック ===== */
+
+const KEY="shukan-no-niwa-v1";
+let state={habits:[]};
+let chosenColor=COLORS[0];
+const $=id=>document.getElementById(id);
+const todayKey=()=>dayKey(new Date());
+let toastTimer=0;
+function toast(msg){const t=$("toast");t.textContent=msg;t.classList.add("show");
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove("show"),2600);}
+function load(){
+  try{const raw=localStorage.getItem(KEY);if(raw)state=sanitize(JSON.parse(raw));}
+  catch(e){state={habits:[]};}
+}
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(state));return true;}
+  catch(e){toast("保存できませんでした。ブラウザの保存容量を確認してください。");return false;}
+}
+function esc(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function hash(s){let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;return h;}
+
+function plantSVG(h){
+  const total=h.days.length,stage=stageOf(total),seed=hash(h.name+h.id);
+  const stemH=[0,26,52,78,96,104][STAGES.indexOf(stage)];
+  const lean=((seed%13)-6);
+  const cx=52,base=118,top=base-stemH;
+  let parts="";
+  if(stage.name==="種"){
+    parts=`<ellipse cx="${cx}" cy="${base-4}" rx="9" ry="6" fill="${h.color}"/>`;
+  }else{
+    parts+=`<path d="M${cx} ${base} Q ${cx+lean} ${(base+top)/2} ${cx+lean} ${top}" stroke="#2f6b3a" stroke-width="4" fill="none" stroke-linecap="round"/>`;
+    const leafN=[0,2,4,5,6,6][STAGES.indexOf(stage)];
+    for(let i=0;i<leafN;i++){
+      const y=base-14-i*((stemH-18)/Math.max(leafN,1));
+      const dir=i%2?1:-1, len=20+((seed>>(i+2))%9);
+      parts+=`<path d="M${cx+lean*(base-y)/Math.max(stemH,1)} ${y} q ${dir*len} -8 ${dir*(len+6)} 2 q ${-dir*len} 8 ${-dir*(len+6)} -2" fill="#3e8a4c"/>`;
+    }
+    if(stage.name==="つぼみ"){
+      parts+=`<ellipse cx="${cx+lean}" cy="${top-8}" rx="8" ry="12" fill="${h.color}"/>`;
+    }
+    if(stage.name==="花"||stage.name==="実"){
+      for(let i=0;i<6;i++){const a=i*Math.PI/3;
+        parts+=`<circle cx="${cx+lean+Math.cos(a)*13}" cy="${top-12+Math.sin(a)*13}" r="10" fill="${h.color}"/>`;}
+      parts+=`<circle cx="${cx+lean}" cy="${top-12}" r="8" fill="#f2c94c"/>`;
+    }
+    if(stage.name==="実"){
+      parts+=`<circle cx="${cx+lean-20}" cy="${top+22}" r="7" fill="${h.color}"/><circle cx="${cx+lean+20}" cy="${top+34}" r="7" fill="${h.color}"/>`;
+    }
+  }
+  return `<svg width="104" height="122" viewBox="0 0 104 122" role="img" aria-label="${esc(h.name)}は${stage.name}の段階">${parts}</svg>`;
+}
+
+function render(){
+  const today=todayKey();
+  const totalAll=state.habits.reduce((a,h)=>a+h.days.length,0);
+  const blooms=state.habits.filter(h=>h.days.length>=14).length;
+  const doneToday=state.habits.filter(h=>h.days.includes(today)).length;
+  $("rank").textContent=rankOf(totalAll).name;
+  $("rankSub").textContent=`水やり ${totalAll}回 · 花と実 ${blooms}株`;
+  $("stats").innerHTML=state.habits.length
+    ?`<span>今日の水やり <b>${doneToday}/${state.habits.length}</b></span><span>育てている習慣 <b>${state.habits.length}</b></span><span>累計 <b>${totalAll}</b> 回</span>`
+    :"";
+  $("gardenEmpty").style.display=state.habits.length?"none":"block";
+  $("plants").innerHTML=state.habits.map(h=>
+    `<div class="plant">${plantSVG(h)}<div><span class="pname">${esc(h.name)}</span></div><div class="pstage">${stageOf(h.days.length).name} · ${h.days.length}回</div></div>`).join("");
+
+  if(!state.habits.length){$("list").innerHTML='<p class="empty">習慣がまだありません。上の「種をまく」から植えてください。</p>';return;}
+  $("list").innerHTML=state.habits.map(h=>{
+    const total=h.days.length,streak=streakOf(h.days,today),nx=nextStage(total);
+    const pct=nx?Math.min(100,Math.round(total/nx.min*100)):100;
+    const cells=[];
+    for(let i=27;i>=0;i--){
+      const k=addDays(today,-i),on=h.days.includes(k);
+      const label=`${k}${on?" 水やり済み":" 未実施"}`;
+      if(i<=7)cells.push(`<button type="button" class="cell${on?" on":""}${i===0?" today":""}" data-toggle="${h.id}" data-day="${k}" aria-pressed="${on}" aria-label="${esc(h.name)} ${label}（押すと切り替え）">${k.slice(8)}</button>`);
+      else cells.push(`<span class="cell${on?" on":""}" title="${label}" aria-hidden="true"></span>`);
+    }
+    const week=h.days.filter(d=>d>addDays(today,-7)&&d<=today).length;
+    return `<article class="habit">
+      <div class="habit-head">
+        <div>
+          <div class="habit-name"><span class="dot" style="background:${h.color}"></span>${esc(h.name)}</div>
+          <div class="habit-meta">${stageOf(total).name} · 累計 ${total}回 · 連続 ${streak}日 · 直近7日 ${week}回</div>
+        </div>
+        <button type="button" class="btn water" data-toggle="${h.id}" data-day="${today}" aria-pressed="${h.days.includes(today)}">${h.days.includes(today)?"水やり済み ✓":"今日、水やりする"}</button>
+      </div>
+      <div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="${esc(h.name)}の成長"><i style="width:${pct}%"></i></div>
+      <div class="next">${nx?`次の段階「${nx.name}」まであと ${nx.min-total} 回`:"最終段階「実」まで育ちました"}</div>
+      <div class="heat"><span class="cap">直近28日（右端が今日、直近8日は押して修正可）</span>${cells.join("")}</div>
+      <div class="row-actions">
+        <button type="button" class="btn small" data-rename="${h.id}">名前を変える</button>
+        <button type="button" class="btn small danger" data-remove="${h.id}">抜く（削除）</button>
+      </div>
+    </article>`;
+  }).join("");
+}
+
+function toggleDay(id,day){
+  const h=state.habits.find(x=>x.id===id);if(!h)return;
+  const before=stageOf(h.days.length).name;
+  if(h.days.includes(day))h.days=h.days.filter(d=>d!==day);
+  else{h.days.push(day);h.days.sort();}
+  if(save()){
+    const after=stageOf(h.days.length).name;
+    toast(after!==before?`「${h.name}」が${after}になりました`:(h.days.includes(day)?"水やりしました":"水やりを取り消しました"));
+  }
+  render();
+}
+
+$("seeds").innerHTML=COLORS.map(c=>
+  `<button type="button" class="seed" data-color="${c}" style="background:${c}" aria-pressed="${c===chosenColor}" aria-label="花の色 ${c}"></button>`).join("");
+$("seeds").addEventListener("click",e=>{
+  const b=e.target.closest("[data-color]");if(!b)return;
+  chosenColor=b.dataset.color;
+  document.querySelectorAll(".seed").forEach(s=>s.setAttribute("aria-pressed",String(s.dataset.color===chosenColor)));
+});
+$("addForm").addEventListener("submit",e=>{
+  e.preventDefault();
+  const name=$("habitName").value.trim();
+  if(!name){toast("習慣の名前を入れてください");$("habitName").focus();return;}
+  if(state.habits.length>=24){toast("庭がいっぱいです（最大24株）");return;}
+  state.habits.push({id:"h"+Date.now().toString(36)+Math.floor(Math.random()*999),name:name.slice(0,24),color:chosenColor,days:[]});
+  if(save())toast(`「${name}」を植えました`);
+  $("habitName").value="";render();
+});
+$("sampleBtn").addEventListener("click",()=>{
+  const samples=[["朝の散歩",COLORS[0]],["英単語10個",COLORS[3]],["部屋を5分片づけ",COLORS[4]]];
+  let added=0;
+  for(const[name,color]of samples){
+    if(state.habits.some(h=>h.name===name)||state.habits.length>=24)continue;
+    state.habits.push({id:"h"+Date.now().toString(36)+added+Math.floor(Math.random()*999),name,color,days:[]});added++;
+  }
+  if(added&&save())toast("見本を植えました。今日の水やりからどうぞ");
+  else if(!added)toast("見本はすでに植わっています");
+  render();
+});
+$("list").addEventListener("click",e=>{
+  const t=e.target.closest("[data-toggle]");
+  if(t){toggleDay(t.dataset.toggle,t.dataset.day);return;}
+  const r=e.target.closest("[data-rename]");
+  if(r){const h=state.habits.find(x=>x.id===r.dataset.rename);if(!h)return;
+    const name=prompt("新しい名前",h.name);
+    if(name&&name.trim()){h.name=name.trim().slice(0,24);if(save())toast("名前を変えました");render();}
+    return;}
+  const d=e.target.closest("[data-remove]");
+  if(d){const h=state.habits.find(x=>x.id===d.dataset.remove);if(!h)return;
+    if(confirm(`「${h.name}」を抜きますか？記録も消えます。`)){
+      state.habits=state.habits.filter(x=>x.id!==h.id);
+      if(save())toast("抜きました");render();}
+  }
+});
+$("exportBtn").addEventListener("click",()=>{
+  $("dataBox").value=JSON.stringify(state,null,2);$("dataBox").select();toast("書き出しました");
+});
+$("importBtn").addEventListener("click",()=>{
+  try{
+    const parsed=sanitize(JSON.parse($("dataBox").value));
+    if(!parsed.habits.length){toast("読み込める習慣がありませんでした");return;}
+    state=parsed;if(save())toast(`${parsed.habits.length}株を読み込みました`);render();
+  }catch(e){toast("JSONとして読み取れませんでした");}
+});
+$("copyBtn").addEventListener("click",async()=>{
+  const today=todayKey();
+  const lines=[`習慣の庭 ${today}（${rankOf(state.habits.reduce((a,h)=>a+h.days.length,0)).name}）`];
+  for(const h of state.habits)
+    lines.push(`${h.days.includes(today)?"✓":"・"} ${h.name} — ${stageOf(h.days.length).name}／累計${h.days.length}回／連続${streakOf(h.days,today)}日`);
+  const text=lines.join("\n");
+  try{await navigator.clipboard.writeText(text);toast("コピーしました");}
+  catch(e){$("dataBox").value=text;$("dataBox").select();toast("コピーできないため下の欄に出しました");}
+});
+load();render();
+</script>
+</body>
+</html>
