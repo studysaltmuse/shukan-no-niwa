@@ -89,7 +89,17 @@ button.cell{width:34px;height:34px;min-height:34px}
 .progress{height:10px;background:#efe8d2;border:1px solid var(--line);border-radius:999px;overflow:hidden;margin-top:10px}
 .progress i{display:block;height:100%;background:var(--primary);transition:width .3s ease}
 .next{font-size:13px;color:var(--muted);margin-top:4px}
-.row-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.row-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
+.wdays{display:flex;gap:4px;flex-wrap:wrap}
+.wday{min-width:44px;min-height:44px;padding:6px 0;border-radius:999px;border:1px solid var(--line);
+  background:var(--surface);color:var(--muted);font-weight:700}
+.wday[aria-pressed=true]{background:var(--primary);border-color:var(--primary);color:var(--primary-ink)}
+.wday.small{min-width:38px;min-height:38px;font-size:13px}
+.rest-badge{font-size:12px;font-weight:700;color:var(--soil);border:1px solid var(--line);
+  border-radius:999px;padding:1px 8px;background:#f1ead2}
+.cell.rest{background:repeating-linear-gradient(45deg,#efe8d2 0 5px,#e2d8ba 5px 10px)}
+.cell.rest.on{background:var(--primary)}
+.undo-row{margin-bottom:8px}
 textarea{width:100%;min-height:88px;border:1px solid var(--line);border-radius:var(--r-s);
   padding:10px;font-size:14px;background:#fff;color:var(--ink)}
 .tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
@@ -144,13 +154,19 @@ footer{color:var(--muted);font-size:13px;margin-top:22px;text-align:center}
         <span id="seedLabel" style="font-size:13px;color:var(--muted);font-weight:700">花の色</span>
         <div class="seeds" id="seeds" role="group" aria-labelledby="seedLabel"></div>
       </div>
+      <div class="field">
+        <span id="wdayLabel" style="font-size:13px;color:var(--muted);font-weight:700">実施する曜日</span>
+        <div class="wdays" id="wdays" role="group" aria-labelledby="wdayLabel"></div>
+      </div>
       <button class="btn primary" type="submit">植える</button>
       <button class="btn" type="button" id="sampleBtn">見本を植える</button>
     </form>
+    <p class="next">平日だけ・週末だけの習慣は、休みの日で連続記録が切れません。曜日は植えたあとも株ごとに変えられます。</p>
   </section>
 
   <section class="panel" aria-labelledby="listTitle">
     <h2 id="listTitle">今日の水やり</h2>
+    <div class="undo-row" id="undoRow"></div>
     <div id="list"><p class="empty">習慣がまだありません。</p></div>
   </section>
 
@@ -180,13 +196,52 @@ function nextStage(total){for(const st of STAGES)if(total<st.min)return st;retur
 function rankOf(total){let r=RANKS[0];for(const x of RANKS)if(total>=x.min)r=x;return r;}
 function dayKey(d){const p=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate());}
 function addDays(key,n){const[a,b,c]=key.split("-").map(Number);const d=new Date(a,b-1,c+n);return dayKey(d);}
-function streakOf(days,today){
-  const set=new Set(days);let cur=today;
-  if(!set.has(cur))cur=addDays(cur,-1);
-  let n=0;while(set.has(cur)){n++;cur=addDays(cur,-1);}
+const WD_LABELS=["日","月","火","水","木","金","土"];
+const ALL_DAYS=[0,1,2,3,4,5,6];
+function weekdayOf(key){const[a,b,c]=key.split("-").map(Number);return new Date(a,b-1,c).getDay();}
+function isValidDayKey(d,today){
+  if(typeof d!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(d))return false;
+  const[a,b,c]=d.split("-").map(Number),dt=new Date(a,b-1,c);
+  if(dt.getFullYear()!==a||dt.getMonth()!==b-1||dt.getDate()!==c)return false;
+  return d<=today;
+}
+function sanitizeSchedule(raw){
+  if(!Array.isArray(raw))return[...ALL_DAYS];
+  const s=[...new Set(raw.filter(n=>Number.isInteger(n)&&n>=0&&n<=6))].sort();
+  return s.length?s:[...ALL_DAYS];
+}
+function scheduleLabel(schedule){
+  const s=sanitizeSchedule(schedule);
+  if(s.length===7)return"毎日";
+  if(s.join()==="1,2,3,4,5")return"平日";
+  if(s.join()==="0,6")return"週末";
+  return[1,2,3,4,5,6,0].filter(n=>s.includes(n)).map(n=>WD_LABELS[n]).join("・");
+}
+function isScheduled(h,key){return sanitizeSchedule(h.schedule).includes(weekdayOf(key));}
+/* 連続は「実施日の連続」。休みの日は飛ばし、今日が実施日で未実施でも切らない */
+function streakOf(days,today,schedule){
+  const set=new Set(days);if(!set.size)return 0;
+  const sched=sanitizeSchedule(schedule);
+  let cur=today,n=0,first=true;
+  for(let guard=0;guard<4000;guard++){
+    if(sched.includes(weekdayOf(cur))){
+      if(set.has(cur))n++;
+      else if(!(first&&cur===today))break;
+    }
+    first=false;cur=addDays(cur,-1);
+    if(cur<days[0]&&!set.has(cur))break;
+  }
   return n;
 }
-function sanitize(raw){
+/* 直近28日（今日を除く）の実施日に対する達成率。実施日がなければ null */
+function rate28(h,today){
+  let due=0,done=0;const set=new Set(h.days);
+  for(let i=1;i<=28;i++){const k=addDays(today,-i);
+    if(isScheduled(h,k)){due++;if(set.has(k))done++;}}
+  return due?{due,done,pct:Math.round(done/due*100)}:null;
+}
+function sanitize(raw,today){
+  today=today||dayKey(new Date());
   if(!raw||typeof raw!=="object"||!Array.isArray(raw.habits))return{habits:[]};
   const seen=new Set(),habits=[];
   for(const h of raw.habits){
@@ -196,8 +251,8 @@ function sanitize(raw){
     const id=typeof h.id==="string"&&h.id?h.id:"h"+habits.length+"-"+name;
     if(seen.has(id))continue;seen.add(id);
     const color=COLORS.includes(h.color)?h.color:COLORS[0];
-    const days=Array.isArray(h.days)?[...new Set(h.days.filter(d=>typeof d==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(d)))].sort():[];
-    habits.push({id,name,color,days});
+    const days=Array.isArray(h.days)?[...new Set(h.days.filter(d=>isValidDayKey(d,today)))].sort():[];
+    habits.push({id,name,color,days,schedule:sanitizeSchedule(h.schedule)});
     if(habits.length>=24)break;
   }
   return{habits};
@@ -207,6 +262,9 @@ function sanitize(raw){
 const KEY="shukan-no-niwa-v1";
 let state={habits:[]};
 let chosenColor=COLORS[0];
+let chosenDays=new Set(ALL_DAYS);
+let undoState=null; /* {label, snapshot} 削除・読み込みのひとつ戻す用 */
+function setUndo(label){undoState={label,snapshot:JSON.stringify(state)};}
 const $=id=>document.getElementById(id);
 const todayKey=()=>dayKey(new Date());
 let toastTimer=0;
@@ -258,40 +316,53 @@ function render(){
   const today=todayKey();
   const totalAll=state.habits.reduce((a,h)=>a+h.days.length,0);
   const blooms=state.habits.filter(h=>h.days.length>=14).length;
-  const doneToday=state.habits.filter(h=>h.days.includes(today)).length;
+  const dueToday=state.habits.filter(h=>isScheduled(h,today));
+  const doneToday=dueToday.filter(h=>h.days.includes(today)).length;
+  const restToday=state.habits.length-dueToday.length;
   $("rank").textContent=rankOf(totalAll).name;
   $("rankSub").textContent=`水やり ${totalAll}回 · 花と実 ${blooms}株`;
   $("stats").innerHTML=state.habits.length
-    ?`<span>今日の水やり <b>${doneToday}/${state.habits.length}</b></span><span>育てている習慣 <b>${state.habits.length}</b></span><span>累計 <b>${totalAll}</b> 回</span>`
+    ?`<span>今日の水やり <b>${doneToday}/${dueToday.length}</b>${restToday?`（お休み ${restToday}株）`:""}</span><span>育てている習慣 <b>${state.habits.length}</b></span><span>累計 <b>${totalAll}</b> 回</span>`
     :"";
+  $("undoRow").innerHTML=undoState
+    ?`<button type="button" class="btn small" id="undoBtn">ひとつ戻す（${esc(undoState.label)}）</button>`:"";
+  const ub=$("undoBtn");
+  if(ub)ub.addEventListener("click",()=>{
+    state=sanitize(JSON.parse(undoState.snapshot));undoState=null;
+    if(save())toast("元に戻しました");render();
+  });
   $("gardenEmpty").style.display=state.habits.length?"none":"block";
   $("plants").innerHTML=state.habits.map(h=>
     `<div class="plant">${plantSVG(h)}<div><span class="pname">${esc(h.name)}</span></div><div class="pstage">${stageOf(h.days.length).name} · ${h.days.length}回</div></div>`).join("");
 
   if(!state.habits.length){$("list").innerHTML='<p class="empty">習慣がまだありません。上の「種をまく」から植えてください。</p>';return;}
   $("list").innerHTML=state.habits.map(h=>{
-    const total=h.days.length,streak=streakOf(h.days,today),nx=nextStage(total);
+    const total=h.days.length,streak=streakOf(h.days,today,h.schedule),nx=nextStage(total);
     const pct=nx?Math.min(100,Math.round(total/nx.min*100)):100;
+    const restToday=!isScheduled(h,today),rate=rate28(h,today);
     const cells=[];
     for(let i=27;i>=0;i--){
-      const k=addDays(today,-i),on=h.days.includes(k);
-      const label=`${k}${on?" 水やり済み":" 未実施"}`;
-      if(i<=7)cells.push(`<button type="button" class="cell${on?" on":""}${i===0?" today":""}" data-toggle="${h.id}" data-day="${k}" aria-pressed="${on}" aria-label="${esc(h.name)} ${label}（押すと切り替え）">${k.slice(8)}</button>`);
-      else cells.push(`<span class="cell${on?" on":""}" title="${label}" aria-hidden="true"></span>`);
+      const k=addDays(today,-i),on=h.days.includes(k),rest=!isScheduled(h,k);
+      const label=`${k}（${WD_LABELS[weekdayOf(k)]}）${rest?" お休みの日":""}${on?" 水やり済み":" 未実施"}`;
+      if(i<=7)cells.push(`<button type="button" class="cell${on?" on":""}${rest?" rest":""}${i===0?" today":""}" data-toggle="${h.id}" data-day="${k}" aria-pressed="${on}" aria-label="${esc(h.name)} ${label}（押すと切り替え）">${k.slice(8)}</button>`);
+      else cells.push(`<span class="cell${on?" on":""}${rest?" rest":""}" title="${label}" aria-hidden="true"></span>`);
     }
     const week=h.days.filter(d=>d>addDays(today,-7)&&d<=today).length;
+    const wdChips=[1,2,3,4,5,6,0].map(n=>
+      `<button type="button" class="wday small" data-wd="${n}" data-habit="${h.id}" aria-pressed="${h.schedule.includes(n)}" aria-label="${esc(h.name)} ${WD_LABELS[n]}曜日に実施">${WD_LABELS[n]}</button>`).join("");
     return `<article class="habit">
       <div class="habit-head">
         <div>
-          <div class="habit-name"><span class="dot" style="background:${h.color}"></span>${esc(h.name)}</div>
-          <div class="habit-meta">${stageOf(total).name} · 累計 ${total}回 · 連続 ${streak}日 · 直近7日 ${week}回</div>
+          <div class="habit-name"><span class="dot" style="background:${h.color}"></span>${esc(h.name)}${restToday?'<span class="rest-badge">今日はお休み</span>':""}</div>
+          <div class="habit-meta">${stageOf(total).name} · ${scheduleLabel(h.schedule)} · 累計 ${total}回 · 連続 ${streak}回分 · 直近7日 ${week}回${rate?` · 直近28日の達成率 ${rate.pct}%（${rate.done}/${rate.due}）`:""}</div>
         </div>
-        <button type="button" class="btn water" data-toggle="${h.id}" data-day="${today}" aria-pressed="${h.days.includes(today)}">${h.days.includes(today)?"水やり済み ✓":"今日、水やりする"}</button>
+        <button type="button" class="btn water" data-toggle="${h.id}" data-day="${today}" aria-pressed="${h.days.includes(today)}">${h.days.includes(today)?"水やり済み ✓":restToday?"お休みだけど記録する":"今日、水やりする"}</button>
       </div>
       <div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="${esc(h.name)}の成長"><i style="width:${pct}%"></i></div>
       <div class="next">${nx?`次の段階「${nx.name}」まであと ${nx.min-total} 回`:"最終段階「実」まで育ちました"}</div>
-      <div class="heat"><span class="cap">直近28日（右端が今日、直近8日は押して修正可）</span>${cells.join("")}</div>
+      <div class="heat"><span class="cap">直近28日（右端が今日、斜線はお休みの日、直近8日は押して修正可）</span>${cells.join("")}</div>
       <div class="row-actions">
+        <span class="next" style="margin:0">実施曜日</span><span class="wdays">${wdChips}</span>
         <button type="button" class="btn small" data-rename="${h.id}">名前を変える</button>
         <button type="button" class="btn small danger" data-remove="${h.id}">抜く（削除）</button>
       </div>
@@ -318,12 +389,27 @@ $("seeds").addEventListener("click",e=>{
   chosenColor=b.dataset.color;
   document.querySelectorAll(".seed").forEach(s=>s.setAttribute("aria-pressed",String(s.dataset.color===chosenColor)));
 });
+function renderWdays(){
+  $("wdays").innerHTML=[1,2,3,4,5,6,0].map(n=>
+    `<button type="button" class="wday" data-wd="${n}" aria-pressed="${chosenDays.has(n)}" aria-label="${WD_LABELS[n]}曜日に実施">${WD_LABELS[n]}</button>`).join("");
+}
+renderWdays();
+$("wdays").addEventListener("click",e=>{
+  const b=e.target.closest("[data-wd]");if(!b)return;
+  const n=Number(b.dataset.wd);
+  if(chosenDays.has(n)){
+    if(chosenDays.size<=1){toast("実施する曜日を1つ以上残してください");return;}
+    chosenDays.delete(n);
+  }else chosenDays.add(n);
+  renderWdays();
+});
 $("addForm").addEventListener("submit",e=>{
   e.preventDefault();
   const name=$("habitName").value.trim();
   if(!name){toast("習慣の名前を入れてください");$("habitName").focus();return;}
+  if(state.habits.some(h=>h.name===name.slice(0,24))){toast("同じ名前の株がすでにあります");return;}
   if(state.habits.length>=24){toast("庭がいっぱいです（最大24株）");return;}
-  state.habits.push({id:"h"+Date.now().toString(36)+Math.floor(Math.random()*999),name:name.slice(0,24),color:chosenColor,days:[]});
+  state.habits.push({id:"h"+Date.now().toString(36)+Math.floor(Math.random()*999),name:name.slice(0,24),color:chosenColor,days:[],schedule:[...chosenDays].sort()});
   if(save())toast(`「${name}」を植えました`);
   $("habitName").value="";render();
 });
@@ -332,23 +418,37 @@ $("sampleBtn").addEventListener("click",()=>{
   let added=0;
   for(const[name,color]of samples){
     if(state.habits.some(h=>h.name===name)||state.habits.length>=24)continue;
-    state.habits.push({id:"h"+Date.now().toString(36)+added+Math.floor(Math.random()*999),name,color,days:[]});added++;
+    state.habits.push({id:"h"+Date.now().toString(36)+added+Math.floor(Math.random()*999),name,color,days:[],schedule:[...ALL_DAYS]});added++;
   }
   if(added&&save())toast("見本を植えました。今日の水やりからどうぞ");
   else if(!added)toast("見本はすでに植わっています");
   render();
 });
 $("list").addEventListener("click",e=>{
+  const w=e.target.closest("[data-wd][data-habit]");
+  if(w){const h=state.habits.find(x=>x.id===w.dataset.habit);if(!h)return;
+    const n=Number(w.dataset.wd),s=new Set(h.schedule);
+    if(s.has(n)){
+      if(s.size<=1){toast("実施する曜日を1つ以上残してください");return;}
+      s.delete(n);
+    }else s.add(n);
+    h.schedule=[...s].sort();
+    if(save())toast(`「${h.name}」は${scheduleLabel(h.schedule)}に実施します`);
+    render();return;}
   const t=e.target.closest("[data-toggle]");
   if(t){toggleDay(t.dataset.toggle,t.dataset.day);return;}
   const r=e.target.closest("[data-rename]");
   if(r){const h=state.habits.find(x=>x.id===r.dataset.rename);if(!h)return;
     const name=prompt("新しい名前",h.name);
-    if(name&&name.trim()){h.name=name.trim().slice(0,24);if(save())toast("名前を変えました");render();}
+    if(name&&name.trim()){
+      const nn=name.trim().slice(0,24);
+      if(state.habits.some(x=>x.id!==h.id&&x.name===nn)){toast("同じ名前の株がすでにあります");return;}
+      h.name=nn;if(save())toast("名前を変えました");render();}
     return;}
   const d=e.target.closest("[data-remove]");
   if(d){const h=state.habits.find(x=>x.id===d.dataset.remove);if(!h)return;
-    if(confirm(`「${h.name}」を抜きますか？記録も消えます。`)){
+    if(confirm(`「${h.name}」を抜きますか？記録も消えます（直後なら「ひとつ戻す」で戻せます）。`)){
+      setUndo(`「${h.name}」を抜く`);
       state.habits=state.habits.filter(x=>x.id!==h.id);
       if(save())toast("抜きました");render();}
   }
@@ -360,14 +460,15 @@ $("importBtn").addEventListener("click",()=>{
   try{
     const parsed=sanitize(JSON.parse($("dataBox").value));
     if(!parsed.habits.length){toast("読み込める習慣がありませんでした");return;}
-    state=parsed;if(save())toast(`${parsed.habits.length}株を読み込みました`);render();
+    setUndo("読み込み");
+    state=parsed;if(save())toast(`${parsed.habits.length}株を読み込みました（「ひとつ戻す」で戻せます）`);render();
   }catch(e){toast("JSONとして読み取れませんでした");}
 });
 $("copyBtn").addEventListener("click",async()=>{
   const today=todayKey();
   const lines=[`習慣の庭 ${today}（${rankOf(state.habits.reduce((a,h)=>a+h.days.length,0)).name}）`];
   for(const h of state.habits)
-    lines.push(`${h.days.includes(today)?"✓":"・"} ${h.name} — ${stageOf(h.days.length).name}／累計${h.days.length}回／連続${streakOf(h.days,today)}日`);
+    lines.push(`${h.days.includes(today)?"✓":isScheduled(h,today)?"・":"休"} ${h.name}（${scheduleLabel(h.schedule)}） — ${stageOf(h.days.length).name}／累計${h.days.length}回／連続${streakOf(h.days,today,h.schedule)}回分`);
   const text=lines.join("\n");
   try{await navigator.clipboard.writeText(text);toast("コピーしました");}
   catch(e){$("dataBox").value=text;$("dataBox").select();toast("コピーできないため下の欄に出しました");}
